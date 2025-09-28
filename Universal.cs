@@ -15,9 +15,10 @@ namespace DimexPrintManagerServer
     {
         //Directory and files names-----------------------------------------------
         public static string AppDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) + @"\PrintJobs";
-        //public static string BarTenderPath = AppDir + @"\Program Files\Seagull\BarTender 2016\bartend.exe";
+        public static string GlobalPaph = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
 
         public static string SettingsFileName = AppDir + @"\Settings.xml";
+        //public static string LogsDir = AppDir + @"\Logs\logs.json";
 
         //Service object for writing to EventLog----------------------------------
         private  DimexPrintManagerServer srv = new DimexPrintManagerServer();
@@ -27,14 +28,14 @@ namespace DimexPrintManagerServer
         public static class SetupArray
         {
             public static string PrinterIP;
-            public static int PrintCopies;
+            public static string PrinterName;
             public static string SourceDir;
             public static string LogsDir;
             public static string TempDir;
             public static string BarTenderPath;
             public static string BarTenderArgs;
+            public static string BarTenderTemplate;
             public static int WaitForClearPrinterBuffer;
-
         };
         //------------------------------------------------------------------------
         //Reading from XML file---------------------------------------------------
@@ -42,15 +43,18 @@ namespace DimexPrintManagerServer
         {
             if (!File.Exists(SettingsFileName))
             {
-                SetupArray.PrinterIP = "172.17.2.246";
-                SetupArray.PrintCopies = 5;
+                SetupArray.PrinterIP = "172.17.2.53";
                 SetupArray.SourceDir = AppDir + @"\Source";
-                SetupArray.LogsDir = AppDir + @"\Logs";
+                SetupArray.LogsDir = AppDir + @"\Logs\logs.json";
                 SetupArray.TempDir = AppDir + @"\Temp";
                 SetupArray.BarTenderPath = @"C:\Program Files\Seagull\BarTender 2022\BarTend.exe";
-                SetupArray.BarTenderArgs = @"C:\Projects\DimexPrintManagerServer\DimexPrintManagerServer\bin\Debug\Tosaf.btw";
-                SetupArray.WaitForClearPrinterBuffer = 5;
-                ReWriteXMLFile();
+                //SetupArray.BarTenderTemplate = $@"""{GlobalPaph}\Tosaf.btw""";
+                SetupArray.BarTenderTemplate = $@"""{AppDir}\Tosaf.btw""";
+                SetupArray.BarTenderArgs = "/f=%F /D=%L /PRN=%P /P /X";
+                SetupArray.PrinterName = "\"ZDesigner ZD621R-203dpi ZPL\"";
+                SetupArray.WaitForClearPrinterBuffer = 5;//??
+
+        ReWriteXMLFile();
                 return true;
             }
             try
@@ -76,18 +80,20 @@ namespace DimexPrintManagerServer
 
                 // Safely retrieve each element's value using Element() and null-conditional operators.
                 // We use a helper method to handle null values and parsing errors.
-                SetupArray.PrinterIP = GetElementValue(settingsElement, "PrinterIP");
-                SetupArray.PrintCopies = GetElementValueAsInt(settingsElement, "CountPrinters");
-                SetupArray.SourceDir = GetElementValue(settingsElement, "SourceDir");
-                SetupArray.LogsDir = GetElementValue(settingsElement, "LogsDir");
-                SetupArray.TempDir = GetElementValue(settingsElement, "TempDir");
-                SetupArray.BarTenderPath = GetElementValue(settingsElement, "BarTenderPath"); // Note: This element doesn't exist in your example XML, so it will be an empty string.
-                SetupArray.BarTenderArgs = GetElementValue(settingsElement, "BarTenderArgs"); // This element also doesn't exist.
+                SetupArray.PrinterIP = GetElementValue(settingsElement,"PrinterIP");
+                SetupArray.PrinterName = GetElementValue(settingsElement,"PrinterName");
+                SetupArray.SourceDir = GetElementValue(settingsElement,"SourceDir");
+                SetupArray.LogsDir = GetElementValue(settingsElement,"LogsDir");
+                SetupArray.TempDir = GetElementValue(settingsElement,"TempDir");
+                SetupArray.BarTenderTemplate = GetElementValue(settingsElement, "BarTenderTemplate");
+                SetupArray.BarTenderPath = GetElementValue(settingsElement, "BarTenderPath");
+                SetupArray.BarTenderArgs = GetElementValue(settingsElement, "BarTenderArgs");
                 SetupArray.WaitForClearPrinterBuffer = GetElementValueAsInt(settingsElement, "WaitForClearPrinterBuffer");
 
                 Console.WriteLine(SetupArray.PrinterIP);
+                Console.WriteLine(SetupArray.PrinterName);
+                Console.WriteLine(SetupArray.BarTenderTemplate);
                 Console.WriteLine(SetupArray.SourceDir);
-                Console.WriteLine(SetupArray.BarTenderPath);
 
             }
             catch (FileNotFoundException)
@@ -102,60 +108,7 @@ namespace DimexPrintManagerServer
 
                 return false;
             }
-            //try
-            //{
-            //    string strSetupLine = "";
-
-            //    XmlTextReader strXML = null;
-            //    strXML = new XmlTextReader(SettingsFileName);
-
-            //    strXML.WhitespaceHandling = WhitespaceHandling.None;
-
-            //    while (strXML.Read())
-            //    {
-            //        switch (strXML.NodeType)
-            //        {
-            //            case XmlNodeType.Element:
-            //                strSetupLine = strXML.Name;
-            //                break;
-            //            case XmlNodeType.Text:
-            //                {
-            //                    if (strSetupLine.Equals("PrinterIP"))
-            //                        SetupArray.PrinterIP = strXML.Value;
-            //                    if (strSetupLine.Equals("PrintCopies"))
-            //                        SetupArray.PrintCopies=(Int32.Parse(strXML.Value));
-            //                    if (strSetupLine.Equals("SourceDir"))
-            //                        SetupArray.SourceDir=(strXML.Value);
-            //                    if (strSetupLine.Equals("LogsDir"))
-            //                        SetupArray.LogsDir=(strXML.Value);
-            //                    if (strSetupLine.Equals("TempDir"))
-            //                        SetupArray.TempDir = (strXML.Value);
-            //                    if (strSetupLine.Equals("BarTenderPath"))
-            //                        SetupArray.BarTenderPath = (strXML.Value);
-            //                    if (strSetupLine.Equals("BarTenderArgs"))
-            //                        SetupArray.BarTenderArgs =(strXML.Value);
-            //                    if (strSetupLine.Equals("WaitForClearPrinterBuffer"))
-            //                        SetupArray.WaitForClearPrinterBuffer =(Int32.Parse(strXML.Value)); 
-            //                    break;
-            //                }
-            //        }
-            //    }
-            //}
-            //catch (Exception ex)
-            //{
-            //    //MessageBox.Show("ReadXMLFile error: " + ex.Message);
-
-            //    return false;
-            //}
-            //finally
-            //{
-            //    //if (strXML != null)
-            //    //    strXML.Close();
-            //}
-
             return true;
-
-
         }
 
         private static string GetElementValue(XElement parent, string elementName)
@@ -205,12 +158,13 @@ namespace DimexPrintManagerServer
                 strXML.WriteString(SetupArray.PrinterIP);
                 strXML.WriteEndElement();
 
-                strXML.WriteStartElement("PrintCopies");
-                strXML.WriteString(SetupArray.PrintCopies.ToString());
+                strXML.WriteStartElement("PrinterName");
+                strXML.WriteString(SetupArray.PrinterName);
                 strXML.WriteEndElement();
 
                 strXML.WriteStartElement("SourceDir");
                 strXML.WriteString(SetupArray.SourceDir);
+                //strXML.WriteString($"\"{Universal.SetupArray.SourceDir}\"");
                 strXML.WriteEndElement();
 
                 strXML.WriteStartElement("LogsDir");
@@ -229,9 +183,15 @@ namespace DimexPrintManagerServer
                 strXML.WriteString(SetupArray.BarTenderArgs);
                 strXML.WriteEndElement();
 
-                strXML.WriteStartElement("WaitForClearPrinterBuffer");
-                strXML.WriteString(SetupArray.WaitForClearPrinterBuffer.ToString());
+                strXML.WriteStartElement("BarTenderTemplate");
+                strXML.WriteString(SetupArray.BarTenderTemplate);
                 strXML.WriteEndElement();
+
+                strXML.WriteStartElement("WaitForClearPrinterBuffer");
+                strXML.WriteValue(SetupArray.WaitForClearPrinterBuffer);
+                strXML.WriteEndElement();
+
+
 
                 // End the ItemSettings element
                 strXML.WriteEndElement();

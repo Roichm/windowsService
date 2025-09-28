@@ -6,15 +6,14 @@ using System.Diagnostics;
 using System.Security.Permissions;
 using System.Net.Sockets;
 using System.Text;
+using Serilog;
+using Serilog.Formatting.Json;
 
 namespace DimexPrintManagerServer
 {
     class DimexPrintManagerServer: ServiceBase
     {
-        //private const string SOURCE_FOLDER = "C:\\PrintJobs\\Input";
-        //private const string TEMP_FOLDER = "C:\\PrintJobs\\Temp";
-        //private const string BARTENDER_PATH = @"C:\Program Files\Seagull\BarTender 2016\bartend.exe";
-        //private const string PRINTER_NAME = "MyLabelPrinter"; // שם המדפסת ב-Windows
+
 
         private FileSystemWatcher fileWatcher;
         public DimexPrintManagerServer()
@@ -25,35 +24,44 @@ namespace DimexPrintManagerServer
             // הגדרת יכולות השירות.
             this.CanStop = true;
             this.CanPauseAndContinue = false;
+
+           
         }
 
         protected override void OnStart(string[] args)
         {
-            WriteToEventLog("שירות DimexPrintManagerServer מתחיל לפעול.");
             if (!Universal.ReadXMLFile())
                 Stop();
             else
             {
-                
-                WriteToEventLog("Settings.XML read successfull!");
-                
-                Directory.CreateDirectory(Universal.SetupArray.SourceDir);
-                Directory.CreateDirectory(Universal.SetupArray.TempDir);
 
+                Log.Logger = new LoggerConfiguration()
+               .WriteTo.File(new JsonFormatter(), Universal.SetupArray.LogsDir)
+               .WriteTo.File("all-.logs",
+                             rollingInterval: RollingInterval.Day)
+               .MinimumLevel.Debug()
+               .CreateLogger();
+                Log.Information("שירות DimexPrintManagerServer מתחיל לפעול.");
 
+                Log.Information("Settings.XML read successfull!");
+
+                string sourceDir = Universal.SetupArray.SourceDir.Replace("\"", "");
+                Directory.CreateDirectory(sourceDir);
+                string tempDir = Universal.SetupArray.TempDir.Replace("\"", "");
+                Directory.CreateDirectory(tempDir);
 
 
                 fileWatcher = new FileSystemWatcher();
-                fileWatcher.Path = Universal.SetupArray.SourceDir;
+                fileWatcher.Path = sourceDir;
                 fileWatcher.Filter = "*.txt";
-                fileWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime;
-
-                fileWatcher.Created += OnFileCreated;
+                fileWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastAccess | NotifyFilters.LastWrite;
 
                 // התחלת הניטור.
                 fileWatcher.EnableRaisingEvents = true;
 
-                WriteToEventLog($"השירות החל לנטר אחר קבצים בתיקייה: {Universal.SetupArray.SourceDir}");
+                fileWatcher.Created += OnFileCreated;
+
+                Log.Information($"השירות החל לנטר אחר קבצים בתיקייה: {Universal.SetupArray.SourceDir}");
             }
         }
 
@@ -63,7 +71,7 @@ namespace DimexPrintManagerServer
         /// </summary>
         private void OnFileCreated(object source, FileSystemEventArgs e)
         {
-            WriteToEventLog($"זוהה קובץ חדש: {e.FullPath}");
+            Log.Information($"זוהה קובץ חדש: {e.FullPath}");
 
             // העברת הקובץ לתיקייה זמנית כדי לוודא שאין נעילה.
             string fileName = Path.GetFileName(e.FullPath);
@@ -74,21 +82,20 @@ namespace DimexPrintManagerServer
                 // ממתינים זמן קצר כדי לוודא שהקובץ סיים להיכתב.
                 Thread.Sleep(500);
                 File.Copy(e.FullPath, tempFilePath);
-                WriteToEventLog($"הקובץ הועבר בהצלחה לתיקייה זמנית: {tempFilePath}");
+                Log.Information($"הקובץ הועבר בהצלחה לתיקייה זמנית: {tempFilePath}");
                 CheckAndClearPrinterMemory();
 
                 // הדפסת הקובץ באמצעות BarTender.
-                PrintLabelWithBarTender(tempFilePath);
-
-
+                String newTempFilePath = $"\"{tempFilePath}\"";
+                PrintLabelWithBarTender(newTempFilePath);
 
                 // לאחר ההדפסה, ניתן למחוק את הקובץ הזמני.
                 File.Delete(tempFilePath);
-                    WriteToEventLog($"הקובץ הזמני נמחק: {tempFilePath}");
+                    Log.Information($"הקובץ הזמני נמחק: {tempFilePath}");
             }
                 catch (Exception ex)
                 {
-                    WriteToEventLog($"אירעה שגיאה בעיבוד הקובץ {fileName}: {ex.Message}");
+                    Log.Information($"אירעה שגיאה בעיבוד הקובץ {fileName}: {ex.Message}");
                 }
             }
 
@@ -108,7 +115,7 @@ namespace DimexPrintManagerServer
 
                 if (!AsyncRes.AsyncWaitHandle.WaitOne(5000))
                 {
-                    WriteToEventLog("[Printer " + curPrinterIP + "] Can't connect to printer");
+                    Log.Information("[Printer " + curPrinterIP + "] Can't connect to printer");
                     Console.WriteLine("[Printer " + curPrinterIP + "] Can't connect to printer");
                 }
                 else if (client.Connected)
@@ -117,19 +124,57 @@ namespace DimexPrintManagerServer
                     sWriter = new StreamWriter(client.GetStream(), Encoding.Default);
                     sWriter.AutoFlush = true;
 
-                    //Memory Clean
-                    sWriter.Write("~JA");
-                    Thread.Sleep(2000);
 
+                    ////Memory Clean
+                    //sWriter.Write("~JA");
+                    //Thread.Sleep(500);
 
+                    DateTime startTime = DateTime.Now;
+                    bool memoryCleared = false;
+                    
 
+                    while (!memoryCleared && (DateTime.Now - startTime).TotalSeconds < 60)
+                    {
+                        //Memory Clean
+                        sWriter.Write("~JA");
+                        Thread.Sleep(500);
+
+                        // Send the ~HS (Host Status) command to get the printer's status
+                        sWriter.Write("~HS");
+                        Thread.Sleep(500); // Wait for a brief response time
+
+                        // Read the response from the printer
+                        string response = sReader.ReadLine();
+
+                        // Parse the response to check for memory status.
+                        // The ~HS response is a comma-separated string.
+                       
+                        string[] statusFields = response.Split(',');
+                        if (statusFields.Length > 4 && statusFields[4] == "000")
+                        {
+                            memoryCleared = true;
+                            Log.Information("[Printer " + curPrinterIP + "] Memory cleared successfully.");
+                            Console.WriteLine("[Printer " + curPrinterIP + "] Memory cleared successfully.");
+                        }
+                    }
+                    if (!memoryCleared )
+                    {
+                        Log.Information("[Printer " + curPrinterIP + "] Warning: Memory did not clear within the specified timeout.");
+                        Console.WriteLine("[Printer " + curPrinterIP + "] Warning: Memory did not clear within the specified timeout.");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                WriteToEventLog("[Printer " + curPrinterIP + "] Error while clearing memory: " + ex.Message);
+                Log.Information("[Printer " + curPrinterIP + "] Error while checking/clearing memory: " + ex.Message);
             }
-        
+            finally
+            {
+                if (sWriter != null) sWriter.Close();
+                if (sReader != null) sReader.Close();
+                if (client != null) client.Close();
+            }
+
         }
 
 
@@ -141,24 +186,20 @@ namespace DimexPrintManagerServer
         {
             try
             {
+                string strArgs = Universal.SetupArray.BarTenderArgs;
+                strArgs = strArgs.Replace("%F", Universal.SetupArray.BarTenderTemplate);
+                strArgs = strArgs.Replace("%L", filePath);
+                strArgs = strArgs.Replace("%P", Universal.SetupArray.PrinterName);
+                Console.WriteLine(strArgs);
+
                 // יצירת מופע חדש של ProcessStartInfo להגדרת התהליך.
                 ProcessStartInfo startInfo = new ProcessStartInfo();
 
-                // הגדרת הנתיב המלא לקובץ ההפעלה של BarTender.
-                startInfo.FileName = @"C:\Program Files\Seagull\BarTender\bartend.exe";
+                startInfo.FileName = Universal.SetupArray.BarTenderPath;
+                startInfo.Arguments = strArgs;
+               
 
-                // הגדרת הארגומנטים (הפרמטרים) עבור שורת הפקודה.
-                // יש להשתמש בתווית @ כדי למנוע בעיות עם מירכאות.
-                string arguments = @"C:\Projects\DimexPrintManagerServer\DimexPrintManagerServer\bin\Debug\Tosaf.btw /P /C=3 /D=" + $"{filePath}";
-
-                Console.WriteLine(arguments);
-                
-                
-                startInfo.Arguments = arguments;
-
-                // UseShellExecute=true מאפשר הרצה של התהליך כאילו בוצע דרך Windows Explorer.
-                startInfo.UseShellExecute = true;
-
+                Console.WriteLine(Universal.SetupArray.BarTenderPath);
                 // הפעלת התהליך.
                 Process.Start(startInfo);
 
@@ -168,50 +209,15 @@ namespace DimexPrintManagerServer
             {
                 // טיפול בשגיאות, למשל אם קובץ ההפעלה לא נמצא.
                 Console.WriteLine($"אירעה שגיאה: {ex.Message}");
-                WriteToEventLog($"אירעה שגיאה בהפעלת BarTender: {ex.Message}");
+                Log.Information($"אירעה שגיאה בהפעלת BarTender: {ex.Message}");
             }
         }
 
-
-        /// <summary>
-        /// מתודת עזר לכתיבת הודעות ליומן האירועים של Windows (Event Log).
-        /// זה חיוני לדיבוג שירות שרץ ברקע.
-        /// </summary>
-        /// <param name="message">ההודעה לכתיבה ביומן.</param>
-        private void WriteToEventLog(string message)
-        {
-            try
-            {
-                // וודא שמקור האירועים קיים לפני הכתיבה ליומן.
-                if (!EventLog.SourceExists(this.ServiceName))
-                {
-                    EventLog.CreateEventSource(this.ServiceName, "Application");
-                }
-
-                EventLog.WriteEntry(this.ServiceName, message);
-            }
-            catch (Exception ex)
-            {
-                // אם הכתיבה נכשלת, ייתכן שאין הרשאות מתאימות.
-                Console.WriteLine($"אירעה שגיאה בכתיבה ליומן האירועים: {ex.Message}");
-            }
-        }
+       
+        
         public void OnDebug()
         {
             OnStart(null);
         }
-
-        //protected override void OnStop()
-        //{
-        //    // עצירת הניטור.
-        //    if (fileWatcher != null)
-        //    {
-        //        fileWatcher.EnableRaisingEvents = false;
-        //        fileWatcher.Dispose();
-        //    }
-
-        //    WriteToEventLog("שירות DimexPrintManagerServer נעצר.");
-        //}
-
     }
 }
