@@ -95,7 +95,7 @@ namespace DimexPrintManagerServer
             }
                 catch (Exception ex)
                 {
-                    Log.Information($"אירעה שגיאה בעיבוד הקובץ {fileName}: {ex.Message}");
+                    Log.Error($"אירעה שגיאה בעיבוד הקובץ {fileName}: {ex.Message}");
                 }
             }
 
@@ -166,7 +166,7 @@ namespace DimexPrintManagerServer
             }
             catch (Exception ex)
             {
-                Log.Information("[Printer " + curPrinterIP + "] Error while checking/clearing memory: " + ex.Message);
+                Log.Error("[Printer " + curPrinterIP + "] Error while checking/clearing memory: " + ex.Message);
             }
             finally
             {
@@ -176,7 +176,6 @@ namespace DimexPrintManagerServer
             }
 
         }
-
 
         /// <summary>
         /// מתודה זו מפעילה את BarTender באמצעות שורת הפקודה כדי להדפיס את המדבקה.
@@ -209,12 +208,9 @@ namespace DimexPrintManagerServer
             {
                 // טיפול בשגיאות, למשל אם קובץ ההפעלה לא נמצא.
                 Console.WriteLine($"אירעה שגיאה: {ex.Message}");
-                Log.Information($"אירעה שגיאה בהפעלת BarTender: {ex.Message}");
+                Log.Error($"אירעה שגיאה בהפעלת BarTender: {ex.Message}");
             }
         }
-
-       
-        
         public void OnDebug()
         {
             OnStart(null);
