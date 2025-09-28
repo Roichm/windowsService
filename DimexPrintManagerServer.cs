@@ -38,7 +38,8 @@ namespace DimexPrintManagerServer
                 Log.Logger = new LoggerConfiguration()
                .WriteTo.File(new JsonFormatter(), Universal.SetupArray.LogsDir)
                .WriteTo.File("all-.logs",
-                             rollingInterval: RollingInterval.Day)
+                             rollingInterval: RollingInterval.Day,
+                             retainedFileCountLimit: 30)
                .MinimumLevel.Debug()
                .CreateLogger();
                 Log.Information("שירות DimexPrintManagerServer מתחיל לפעול.");
